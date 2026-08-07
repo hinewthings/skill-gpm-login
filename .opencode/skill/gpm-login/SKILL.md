@@ -77,4 +77,32 @@ Trường enum chấp nhận cả số lẫn tên chuỗi: `"browser_type": 1` �
 
 Xoá `hard` không khôi phục được — xác nhận với người dùng trước.
 
-Chi tiết body/query đầy đủ (bao gồm toàn bộ field fingerprint) xem `reference.md`.
+## Điều khiển bằng Playwright (CDP)
+
+Sau khi `start`, connect qua `websocket_debugging_url` bằng
+`connectOverCDP` / `connect_over_cdp` (GPM Login chạy nền Chromium). **Không**
+dùng `chromium.launch()`.
+
+```js
+const { chromium } = require('playwright');
+const browser = await chromium.connectOverCDP(res.data.websocket_debugging_url);
+const context = browser.contexts()[0];               // context sẵn có của profile
+const page = context.pages()[0] || await context.newPage();
+await page.goto('https://google.com');
+await browser.close();                                // chỉ ngắt CDP, không tắt trình duyệt
+```
+
+```python
+with sync_playwright() as p:
+    browser = p.chromium.connect_over_cdp(ws_url)
+    context = browser.contexts[0]
+    page = context.pages[0] if context.pages else context.new_page()
+    page.goto("https://google.com")
+    browser.close()
+```
+
+Dùng context/page sẵn có của profile; `browser.close()` chỉ ngắt CDP — đóng hẳn
+bằng `GET /profiles/stop/{id}`.
+
+Chi tiết body/query đầy đủ (kể cả snippet Playwright/Selenium/Puppeteer đầy đủ và
+field fingerprint) xem `reference.md`.

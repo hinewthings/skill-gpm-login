@@ -72,9 +72,38 @@ Query `start`: `remote_debugging_port`, `window_scale`, `window_pos`,
 3. `GET /profiles/start/{id}` → nhận `remote_debugging_port` và
    `websocket_debugging_url`.
 4. Điều khiển trình duyệt:
-   - Puppeteer/Playwright → connect qua `websocket_debugging_url`.
+   - Playwright → `chromium.connectOverCDP(websocket_debugging_url)` (Node) /
+     `p.chromium.connect_over_cdp(ws_url)` (Python).
+   - Puppeteer → `puppeteer.connect({ browserWSEndpoint: websocket_debugging_url })`.
    - Selenium → `debuggerAddress = 127.0.0.1:{remote_debugging_port}`.
 5. `GET /profiles/stop/{id}` khi hoàn tất.
+
+## Điều khiển bằng Playwright (CDP)
+
+GPM Login chạy nền Chromium; luôn **attach** qua CDP, không `launch()`.
+
+```js
+// Node.js
+const { chromium } = require('playwright');
+const browser = await chromium.connectOverCDP(res.data.websocket_debugging_url);
+const context = browser.contexts()[0];              // context sẵn có của profile
+const page = context.pages()[0] || await context.newPage();
+await page.goto('https://google.com');
+await browser.close();                               // chỉ ngắt CDP, không tắt trình duyệt
+```
+
+```python
+# Python
+with sync_playwright() as p:
+    browser = p.chromium.connect_over_cdp(ws_url)
+    context = browser.contexts[0]
+    page = context.pages[0] if context.pages else context.new_page()
+    page.goto("https://google.com")
+    browser.close()
+```
+
+- Dùng context/page sẵn có để giữ nguyên fingerprint/proxy/cookie.
+- `browser.close()` chỉ ngắt CDP — muốn đóng hẳn gọi `GET /profiles/stop/{id}`.
 
 ## Cảnh báo
 

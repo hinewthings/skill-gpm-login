@@ -138,5 +138,39 @@ POST /api/v1/profiles/create
 - Xoá `hard` là **không thể khôi phục** (xoá cả dữ liệu trên đĩa) — xác nhận với
   người dùng trước khi dùng.
 
-Chi tiết tham số body/query đầy đủ (bao gồm toàn bộ field fingerprint của
-profile) xem `reference.md`.
+## Điều khiển bằng Playwright (CDP)
+
+Sau khi `GET /profiles/start/{id}`, kết nối Playwright qua
+`websocket_debugging_url` bằng `connectOverCDP` (GPM Login chạy nền Chromium).
+**Không** dùng `chromium.launch()` — trình duyệt đã do GPM Login khởi chạy nên
+cần attach để giữ nguyên fingerprint/proxy/cookie.
+
+### Node.js
+```js
+const { chromium } = require('playwright'); // hoặc 'playwright-core'
+const res = (await axios.get(`${BASE}/profiles/start/${profileId}`)).data;
+const browser = await chromium.connectOverCDP(res.data.websocket_debugging_url);
+const context = browser.contexts()[0];               // context sẵn có của profile
+const page = context.pages()[0] || await context.newPage();
+await page.goto('https://google.com');
+await browser.close();                                // chỉ ngắt CDP, không tắt trình duyệt
+```
+
+### Python
+```python
+res = requests.get(f"{BASE}/profiles/start/{profile_id}").json()
+with sync_playwright() as p:
+    browser = p.chromium.connect_over_cdp(res["data"]["websocket_debugging_url"])
+    context = browser.contexts[0]                    # context sẵn có của profile
+    page = context.pages[0] if context.pages else context.new_page()
+    page.goto("https://google.com")
+    browser.close()
+```
+
+- Lấy context/page **có sẵn** của profile (`browser.contexts()[0]`), đừng tạo
+  context mới.
+- `browser.close()` của Playwright chỉ **ngắt kết nối CDP**, không đóng trình
+  duyệt GPM Login — muốn đóng hẳn gọi `GET /profiles/stop/{id}`.
+
+Chi tiết tham số body/query đầy đủ (kể cả snippet Playwright đầy đủ và toàn bộ
+field fingerprint của profile) xem `reference.md`.

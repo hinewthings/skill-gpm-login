@@ -51,7 +51,11 @@ Field body profile chính: `name`, `group_id`, `raw_proxy`
 Query `start`: `remote_debugging_port`, `window_scale`, `window_pos`,
 `window_size`, `skip_proxy_check`, `addition_args`. Response `start` trả
 `remote_debugging_port` + `websocket_debugging_url`:
-- Puppeteer/Playwright → connect qua `websocket_debugging_url`.
+- Playwright → `chromium.connectOverCDP(websocket_debugging_url)` (Node) hoặc
+  `p.chromium.connect_over_cdp(ws_url)` (Python); dùng context/page sẵn có
+  (`browser.contexts()[0]`), **không** `chromium.launch()`. `browser.close()`
+  chỉ ngắt CDP — đóng hẳn bằng `GET /profiles/stop/{id}`.
+- Puppeteer → `puppeteer.connect({ browserWSEndpoint: websocket_debugging_url })`.
 - Selenium → `debuggerAddress = 127.0.0.1:{remote_debugging_port}`.
 
 ### Groups

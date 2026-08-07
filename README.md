@@ -105,6 +105,55 @@ async function run() {
 run();
 ```
 
+#### Node.js (Playwright)
+```javascript
+const axios = require('axios');
+const { chromium } = require('playwright'); // hoặc 'playwright-core'
+
+async function run() {
+  const profileId = '37f783ac-2635-4d53-ab8d-a300c790ecdc';
+  const { data } = await axios.get(`http://localhost:9495/api/v1/profiles/start/${profileId}`);
+
+  if (data.success) {
+    // Attach vào trình duyệt GPM Login qua CDP (KHÔNG dùng chromium.launch())
+    const browser = await chromium.connectOverCDP(data.data.websocket_debugging_url);
+    const context = browser.contexts()[0];             // context sẵn có của profile
+    const page = context.pages()[0] || await context.newPage();
+    await page.goto('https://google.com');
+    console.log(await page.title());
+    await browser.close();                             // chỉ ngắt CDP, không tắt trình duyệt
+  }
+}
+run();
+```
+
+#### Python (Playwright)
+```python
+import requests
+from playwright.sync_api import sync_playwright
+
+profile_id = "37f783ac-2635-4d53-ab8d-a300c790ecdc"
+res = requests.get(f"http://localhost:9495/api/v1/profiles/start/{profile_id}").json()
+
+if res.get("success"):
+    ws_url = res["data"]["websocket_debugging_url"]
+    with sync_playwright() as p:
+        browser = p.chromium.connect_over_cdp(ws_url)
+        context = browser.contexts[0]                  # context sẵn có của profile
+        page = context.pages[0] if context.pages else context.new_page()
+        page.goto("https://google.com")
+        print(page.title())
+        browser.close()
+
+    # Đóng hẳn profile qua API
+    requests.get(f"http://localhost:9495/api/v1/profiles/stop/{profile_id}")
+```
+
+> 💡 **Playwright:** luôn dùng `connectOverCDP` / `connect_over_cdp` với
+> `websocket_debugging_url` (không `chromium.launch()`) để giữ nguyên
+> fingerprint/proxy/cookie. `browser.close()` chỉ ngắt CDP — muốn đóng trình
+> duyệt hãy gọi `GET /profiles/stop/{id}`.
+
 ---
 
 ## 🔄 Hướng dẫn Cập nhật (Update) trong tương lai

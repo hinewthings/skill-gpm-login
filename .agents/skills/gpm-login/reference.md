@@ -141,3 +141,86 @@ Không param. Trả `data: null`.
 
 ### GET `/extensions` — Danh sách extension
 ### GET `/extensions/update-state/{id}` — Bật/tắt extension
+
+
+---
+
+## Điều khiển trình duyệt bằng Playwright
+
+Sau khi `GET /profiles/start/{id}`, dùng `websocket_debugging_url` để connect
+qua CDP (`connectOverCDP`). GPM Login chạy trên nền Chromium nên dùng
+`chromium.connectOverCDP`.
+
+### Node.js (`playwright` hoặc `playwright-core`)
+
+```js
+const axios = require('axios');
+const { chromium } = require('playwright'); // hoặc 'playwright-core'
+
+async function run() {
+  const base = 'http://localhost:9495/api/v1';
+  const profileId = '37f783ac-2635-4d53-ab8d-a300c790ecdc';
+
+  // 1) Mở profile
+  const { data: res } = await axios.get(`${base}/profiles/start/${profileId}`);
+  if (!res.success) throw new Error(res.message);
+
+  const wsUrl = res.data.websocket_debugging_url;
+
+  // 2) Kết nối Playwright qua CDP
+  const browser = await chromium.connectOverCDP(wsUrl);
+  const context = browser.contexts()[0];          // context sẵn có của profile
+  const page = context.pages()[0] || await context.newPage();
+
+  // 3) Tự động hoá
+  await page.goto('https://google.com');
+  console.log(await page.title());
+
+  // 4) Ngắt kết nối (KHÔNG dùng browser.close() nếu muốn giữ trình duyệt mở)
+  await browser.close();
+
+  // 5) Đóng profile qua API
+  await axios.get(`${base}/profiles/stop/${profileId}`);
+}
+
+run();
+```
+
+### Python (`playwright.sync_api`)
+
+```python
+import requests
+from playwright.sync_api import sync_playwright
+
+BASE = "http://localhost:9495/api/v1"
+profile_id = "37f783ac-2635-4d53-ab8d-a300c790ecdc"
+
+# 1) Mở profile
+res = requests.get(f"{BASE}/profiles/start/{profile_id}").json()
+assert res["success"], res["message"]
+ws_url = res["data"]["websocket_debugging_url"]
+
+# 2) Kết nối + tự động hoá
+with sync_playwright() as p:
+    browser = p.chromium.connect_over_cdp(ws_url)
+    context = browser.contexts[0]                 # context sẵn có của profile
+    page = context.pages[0] if context.pages else context.new_page()
+    page.goto("https://google.com")
+    print(page.title())
+    browser.close()                               # chỉ ngắt kết nối CDP
+
+# 3) Đóng profile qua API
+requests.get(f"{BASE}/profiles/stop/{profile_id}")
+```
+
+### Lưu ý Playwright
+
+- Dùng `connectOverCDP(websocket_debugging_url)` — **không** dùng
+  `chromium.launch()` vì trình duyệt đã do GPM Login khởi chạy (giữ nguyên
+  fingerprint, proxy, cookie).
+- Lấy context/page **có sẵn** của profile (`browser.contexts()[0]`) thay vì tạo
+  context mới, để thao tác đúng trên session profile.
+- `browser.close()` của Playwright chỉ **ngắt kết nối CDP**, không tắt trình
+  duyệt GPM Login. Muốn đóng hẳn thì gọi `GET /profiles/stop/{id}`.
+- Nếu chỉ có `remote_debugging_port`, ghép URL:
+  `http://127.0.0.1:{remote_debugging_port}` rồi `connectOverCDP` cũng được.
